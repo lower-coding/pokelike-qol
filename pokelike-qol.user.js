@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pokelike QoL
 // @namespace    pokelike-qol-mod
-// @version      0.4.0
+// @version      0.5.0
 // @description  Single-player quality-of-life tweaks for pokelike.xyz. Does nothing on Ranked or in Soul Link.
 // @match        https://pokelike.xyz/*
 // @match        https://www.pokelike.xyz/*
@@ -23,7 +23,7 @@
   function pageMain() {
     'use strict';
     if (window.__PKQOL__) return;
-    const VERSION = '0.4.0';
+    const VERSION = '0.5.0';
 
     // ---------------------------------------------------------------- guards
     // Ranked is its own page (/ranked) running the same bundle with this flag.
@@ -86,7 +86,9 @@
     const spriteOf = (m) => m.spriteUrl || ('img/sprites/pokemon/' + (m.speciesId != null ? m.speciesId : m.id) + '.png');
 
     // Our own confirm dialog, so it works whatever the game's settings are.
-    function confirmBox(title, desc, yes, no) {
+    // sticky: only the two buttons answer (no Escape, no tap outside), and
+    // "yes" is the safe choice that gets focus.
+    function confirmBox(title, desc, yes, no, sticky) {
       document.getElementById('pkqol-confirm')?.remove();
       return new Promise((resolve) => {
         const o = document.createElement('div');
@@ -101,15 +103,16 @@
         // Keep the game's keyboard shortcuts (e.g. Space) from firing underneath.
         const onKey = (e) => {
           e.stopImmediatePropagation();
-          if (e.key === 'Escape') done(false);
+          if (e.key === 'Escape' && !sticky) done(false);
           else if (e.key === 'Enter') done(true);
         };
-        o.addEventListener('click', (e) => { if (e.target === o) done(false); });
+        o.addEventListener('click', (e) => { if (e.target === o && !sticky) done(false); });
         o.querySelector('.yes').onclick = () => done(true);
         o.querySelector('.no').onclick = () => done(false);
         document.addEventListener('keydown', onKey, true);
         document.body.appendChild(o);
-        o.querySelector('.no').focus();
+        // Focus the safe choice, so a stray Space press does no harm.
+        o.querySelector(sticky ? '.yes' : '.no').focus();
       });
     }
 
@@ -488,6 +491,75 @@
           return orig(team, items, extra, ...rest);
         });
       },
+    });
+
+    // ===== 7. Roar of Time for every run ===================================
+    // The game keeps a copy of the run from the start of each map
+    // (state.mapStartSnap). In Gen 4 runs with Dialga, showGameOver uses it
+    // once per run to rewind that map (useRoarOfTime). This offers the same
+    // rewind on any defeat. If Dialga's own power would fire, the game does
+    // that first; our rewind never uses up Dialga's power.
+    const ROAR_KEY = 'pkqol_roar'; // runSeeds that already used our rewind
+    const roarUsedRuns = () => {
+      try { const r = JSON.parse(localStorage.getItem(ROAR_KEY) || '[]'); return Array.isArray(r) ? r : []; }
+      catch (e) { return []; }
+    };
+    const markRoarUsed = (seed) => {
+      const r = roarUsedRuns().filter((x) => x !== seed);
+      r.push(seed);
+      try { localStorage.setItem(ROAR_KEY, JSON.stringify(r.slice(-20))); } catch (e) {}
+    };
+    function gameRoarWillFire(s) {
+      return call('resetPowersActive') === true && call('resetPowerUsed', 'roar_of_time') === false &&
+        !s._ckFailed && Array.isArray(s.team) && s.team.some((p) => p && p.speciesId === 483);
+    }
+    let roarAsking = false;
+
+    features.push({
+      id: 'roar',
+      name: 'Roar of Time for every run',
+      desc: 'When your team faints, offer to rewind to the start of the map, like Dialga\'s power. ' +
+        'Works in any run, with or without Dialga. Once per run.',
+      default: true,
+      init() {
+        wrap('showGameOver', async (orig, ...args) => {
+          const s = run();
+          const snap = s && s.mapStartSnap;
+          if (roarAsking || !on('roar') || !singlePlayer() || !s || !snap || !snap.run || s._ckFailed ||
+              gameRoarWillFire(s) || typeof window.useRoarOfTime !== 'function') {
+            return orig(...args);
+          }
+          const unlimited = on('roarUnlimited');
+          const seed = s.runSeed;
+          if (!unlimited && roarUsedRuns().includes(seed)) return orig(...args);
+          roarAsking = true;
+          let ok;
+          try {
+            ok = await confirmBox('Your team fainted',
+              'Roar of Time can rewind to the start of this map: the layout, your team and the dice rolls go back ' +
+              'to how they were.' + (unlimited ? '' : ' You can do this once per run.'),
+              'Rewind map', 'End run', true);
+          } finally { roarAsking = false; }
+          if (!ok) return orig(...args);
+          const dialgaUsed = call('resetPowerUsed', 'roar_of_time') === true;
+          if (!unlimited) markRoarUsed(seed);
+          window.useRoarOfTime(); // replaces `state` with the copy and opens the map
+          // Leave Dialga's own once-per-run power as it was.
+          const now = run();
+          if (now && now.resetPowersUsed && !dialgaUsed) {
+            delete now.resetPowersUsed.roar_of_time;
+            call('saveRun');
+          }
+          return undefined;
+        });
+      },
+    });
+    features.push({
+      id: 'roarUnlimited',
+      name: '…as often as you like',
+      desc: 'Remove the once-per-run limit.',
+      default: false,
+      sub: true,
     });
 
     // ===== 4. Reveal trade offers ===========================================

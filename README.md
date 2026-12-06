@@ -23,6 +23,11 @@ toggle there, and changes apply right away.
   before trainer fights too, and before wild fights unless you turn that sub-option off. Drag to reorder, then **Fight!**
 - **Fainted Pokémon still level up**: after a won battle, Pokémon at 0 HP gain levels like the rest of the team.
   They stay fainted; only their level and max HP go up.
+- **Roar of Time for every run**: when your team faints, you can rewind to the start of the current map,
+  like Dialga's power in Gen 4 runs, but in any run and without Dialga. The map, your team and the dice rolls
+  go back to how they were when the map began. Once per run by default; the *…as often as you like* sub-option
+  removes the limit. If Dialga's own power would save you, the game uses that first, and this rewind never
+  uses up Dialga's power.
 - **Reveal trade offers**: each mystery trade card shows the actual Pokémon, its sprite and types.
 - **Save backup**: download your progress to a file or restore it.
 
