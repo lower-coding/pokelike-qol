@@ -10,6 +10,9 @@
 // @run-at       document-idle
 // @noframes
 // @grant        none
+// @homepageURL  https://github.com/lower-coding/pokelike-qol
+// @updateURL    https://github.com/lower-coding/pokelike-qol/raw/main/pokelike-qol.user.js
+// @downloadURL  https://github.com/lower-coding/pokelike-qol/raw/main/pokelike-qol.user.js
 // ==/UserScript==
 
 (function () {

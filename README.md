@@ -26,9 +26,14 @@ toggle there, and changes apply right away.
 
 Not covered: Endless runs (they use a different map) and the Endless-style trade screen.
 
+**Install link:** https://github.com/lower-coding/pokelike-qol/raw/main/pokelike-qol.user.js
+
+Open it with a userscript manager installed and it offers to install the script. The manager also checks
+that link for new versions, so updates arrive on their own.
+
 ## Install on a PC
 1. Install [Violentmonkey](https://violentmonkey.github.io/) or Tampermonkey.
-2. Open `pokelike-qol.user.js` in the browser, or create a new script and paste the file in.
+2. Open the install link above and confirm.
 3. Reload pokelike.xyz.
 
 ## Install on Android (as an app)
@@ -36,9 +41,7 @@ Chrome's installed web apps can't run extensions, so use Firefox for Android:
 
 1. Install **Firefox** from the Play Store.
 2. In Firefox, open *Menu → Extensions* and add **Violentmonkey**.
-3. Install the script, using either way:
-   - Open a URL to `pokelike-qol.user.js` (for example a GitHub Gist "Raw" link). Violentmonkey offers to install it.
-   - Or, in *Violentmonkey → +* (new script), paste the file's contents and save.
+3. In Firefox, open the install link above and confirm the install.
 4. Open https://pokelike.xyz. You should see the **QoL** button.
 5. Add it to your home screen: *Menu → Add app to Home screen* (or *Install*).
    The script runs inside that home-screen app as well.
