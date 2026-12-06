@@ -1,0 +1,66 @@
+# Pokelike QoL
+
+A userscript with single-player quality-of-life tweaks for [pokelike.xyz](https://pokelike.xyz/).
+
+It does nothing on online play:
+- It never loads on `/ranked`, including when Ranked opens inside the main page.
+- It checks for Soul Link runs and turns off gameplay features in them.
+- Its settings live in their own `pkqol_settings` key, apart from the game's save.
+
+Open the panel with the small **QoL** button in the bottom-left corner. Every feature has its own
+toggle there, and changes apply right away.
+
+## Features
+- **Confirm "Keep team as-is"**: asks before you let a legendary, shiny or other special Pokémon go,
+  whether you click the button or press Space. An extra toggle asks for every Pokémon.
+  If the game's own *Misclick protection* setting is on, the game asks instead, so you never get two prompts.
+- **Undo map move**: an **↶ Undo** button takes you back to the map before your last pick, even mid-battle
+  or after a loss. Keeps the last 5 picks of the current run. The game stores its dice rolls in the save,
+  so picking the same node again gives the same result; pick a different one to change the outcome.
+- **Show enemy teams on the map**: the wild battles and trainers you can pick next show their Pokémon and level
+  above the node. "?" tiles stay hidden.
+- **Arrange party before every battle**: opens the game's own "Choose Your Order" screen (the one bosses use)
+  before trainer fights too, and before wild fights unless you turn that sub-option off. Drag to reorder, then **Fight!**
+- **Reveal trade offers**: each mystery trade card shows the actual Pokémon, its sprite and types.
+- **Save backup**: download your progress to a file or restore it.
+
+Not covered: Endless runs (they use a different map) and the Endless-style trade screen.
+
+## Install on a PC
+1. Install [Violentmonkey](https://violentmonkey.github.io/) or Tampermonkey.
+2. Open `pokelike-qol.user.js` in the browser, or create a new script and paste the file in.
+3. Reload pokelike.xyz.
+
+## Install on Android (as an app)
+Chrome's installed web apps can't run extensions, so use Firefox for Android:
+
+1. Install **Firefox** from the Play Store.
+2. In Firefox, open *Menu → Extensions* and add **Violentmonkey**.
+3. Install the script, using either way:
+   - Open a URL to `pokelike-qol.user.js` (for example a GitHub Gist "Raw" link). Violentmonkey offers to install it.
+   - Or, in *Violentmonkey → +* (new script), paste the file's contents and save.
+4. Open https://pokelike.xyz. You should see the **QoL** button.
+5. Add it to your home screen: *Menu → Add app to Home screen* (or *Install*).
+   The script runs inside that home-screen app as well.
+
+### Moving your progress from the Chrome app
+Each browser keeps its own save, so a fresh Firefox starts empty. To move your progress:
+- **If you use a Pokelike account:** log in on Firefox and the game's cloud save brings it across.
+- **Without an account:** the export has to happen in Chrome, which can't run the mod. Ask for a one-off export bookmarklet. Then use *QoL → Save backup → Restore* in Firefox.
+
+## Adding features
+Features live in the `features` list in `pokelike-qol.user.js`. Game functions are global, so a
+feature can wrap one:
+
+```js
+features.push({
+  id: 'example', name: 'Example', desc: '…', default: false, gameplay: true,
+  init(api) {
+    api.wrap('saveRun', (orig, ...args) => {
+      if (!api.singlePlayer()) return orig(...args);
+      // …tweak…
+      return orig(...args);
+    });
+  },
+});
+```
