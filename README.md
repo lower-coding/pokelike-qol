@@ -21,6 +21,8 @@ toggle there, and changes apply right away.
   above the node. "?" tiles stay hidden.
 - **Arrange party before every battle**: opens the game's own "Choose Your Order" screen (the one bosses use)
   before trainer fights too, and before wild fights unless you turn that sub-option off. Drag to reorder, then **Fight!**
+- **Fainted Pokémon still level up**: after a won battle, Pokémon at 0 HP gain levels like the rest of the team.
+  They stay fainted; only their level and max HP go up.
 - **Reveal trade offers**: each mystery trade card shows the actual Pokémon, its sprite and types.
 - **Save backup**: download your progress to a file or restore it.
 

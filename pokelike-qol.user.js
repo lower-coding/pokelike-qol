@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pokelike QoL
 // @namespace    pokelike-qol-mod
-// @version      0.3.0
+// @version      0.4.0
 // @description  Single-player quality-of-life tweaks for pokelike.xyz. Does nothing on Ranked or in Soul Link.
 // @match        https://pokelike.xyz/*
 // @match        https://www.pokelike.xyz/*
@@ -23,7 +23,7 @@
   function pageMain() {
     'use strict';
     if (window.__PKQOL__) return;
-    const VERSION = '0.3.0';
+    const VERSION = '0.4.0';
 
     // ---------------------------------------------------------------- guards
     // Ranked is its own page (/ranked) running the same bundle with this flag.
@@ -467,6 +467,27 @@
       desc: 'Also before wild Pokémon fights.',
       default: true,
       sub: true,
+    });
+
+    // ===== 6. Fainted Pokémon still level up ===============================
+    // After a won battle the game calls applyLevelGain(team, items, extra, ...)
+    // and only levels Pokémon with HP left, plus the slots in `extra` (the
+    // ones that fought, or the whole team when the game grants shared EXP).
+    // Passing every slot as `extra` lets fainted Pokémon level too; they stay
+    // at 0 HP, only their level and max HP go up.
+    features.push({
+      id: 'faintedXp',
+      name: 'Fainted Pokémon still level up',
+      desc: 'After a won battle, Pokémon at 0 HP get their levels like the rest of the team.',
+      default: true,
+      init() {
+        wrap('applyLevelGain', (orig, team, items, extra, ...rest) => {
+          if (on('faintedXp') && singlePlayer() && Array.isArray(team)) {
+            extra = new Set(team.map((_, i) => i));
+          }
+          return orig(team, items, extra, ...rest);
+        });
+      },
     });
 
     // ===== 4. Reveal trade offers ===========================================
