@@ -15,7 +15,7 @@ toggle there, and changes apply right away.
   whether you click the button or press Space. An extra toggle asks for every Pokémon.
   If the game's own *Misclick protection* setting is on, the game asks instead, so you never get two prompts.
 - **Undo map move**: an **↶ Undo** button takes you back to the map before your last pick, even mid-battle
-  or after a loss. Keeps the last 5 picks of the current run. The game stores its dice rolls in the save,
+  or after a loss. Keeps the last 5 picks of the current run (in Tower and Challenge runs too). The game stores its dice rolls in the save,
   so picking the same node again gives the same result; pick a different one to change the outcome.
 - **Show enemy teams on the map**: the wild battles and trainers you can pick next show their Pokémon and level
   above the node. "?" tiles stay hidden.
@@ -31,7 +31,11 @@ toggle there, and changes apply right away.
 - **Reveal trade offers**: each mystery trade card shows the actual Pokémon, its sprite and types.
 - **Save backup**: download your progress to a file or restore it.
 
-Not covered: Endless runs (they use a different map) and the Endless-style trade screen.
+All of this works in the single-player modes: Story, **Battle Tower** and **Challenge** runs. Tower and
+Challenge runs keep their map progress in a second save slot, so Undo saves and restores that too, and
+also covers the boss of each map. Enemy previews for those runs are computed per region and map.
+
+Not covered: the Endless-style trade screen (the "release a Pokémon" screen used by some Endless modes).
 
 **Install link:** https://github.com/lower-coding/pokelike-qol/raw/main/pokelike-qol.user.js
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pokelike QoL
 // @namespace    pokelike-qol-mod
-// @version      0.5.0
+// @version      0.6.0
 // @description  Single-player quality-of-life tweaks for pokelike.xyz. Does nothing on Ranked or in Soul Link.
 // @match        https://pokelike.xyz/*
 // @match        https://www.pokelike.xyz/*
@@ -23,7 +23,7 @@
   function pageMain() {
     'use strict';
     if (window.__PKQOL__) return;
-    const VERSION = '0.5.0';
+    const VERSION = '0.6.0';
 
     // ---------------------------------------------------------------- guards
     // Ranked is its own page (/ranked) running the same bundle with this flag.
@@ -132,13 +132,27 @@
     // Shared hook around map node clicks (used by undo and previews).
     const beforeNodeClick = [];
     let inRealClick = 0;
+    async function runBeforeNodeClick(node) {
+      for (const fn of beforeNodeClick) {
+        try { await fn(node); } catch (e) { console.warn('[pkqol] before node click', e); }
+      }
+    }
     function hookNodeClicks() {
       wrap('onNodeClick', async (orig, node, ...rest) => {
-        for (const fn of beforeNodeClick) {
-          try { await fn(node); } catch (e) { console.warn('[pkqol] before node click', e); }
-        }
+        await runBeforeNodeClick(node);
         inRealClick++;
         try { return await orig(node, ...rest); } finally { inRealClick--; }
+      });
+      // Battle Tower and Challenge runs click through onEndlessNodeClick, which
+      // hands every node to onNodeClick (hooked above) except the map's boss.
+      // Give the boss the same "before" hooks.
+      wrap('onEndlessNodeClick', async (orig, node, ...rest) => {
+        try {
+          if (node && node.accessible && node.type === NODE_TYPES.BOSS && !node.subBoss) { // eslint-disable-line no-undef
+            await runBeforeNodeClick(node);
+          }
+        } catch (e) { /* NODE_TYPES not reachable: skip */ }
+        return orig(node, ...rest);
       });
     }
 
@@ -190,6 +204,7 @@
     // game's RNG lives in the save, so the same node gives the same result.
     const UNDO_KEY = 'pkqol_undo';
     const AUTO_KEY = 'pkqol_autocontinue';
+    const ENDLESS_KEY = 'poke_endless_state'; // the game's slot for Tower/Challenge map progress
     const UNDO_MAX = 5;
     const UNDO_SCREENS = new Set(['map-screen', 'battle-screen', 'catch-screen', 'item-screen', 'gift-screen',
       'passive-screen', 'swap-screen', 'trade-screen', 'shiny-screen', 'badge-screen', 'stat-buff-screen',
@@ -211,7 +226,7 @@
     function takeUndoSnapshot(node) {
       const s = run();
       if (!on('undo') || !singlePlayer() || !s || !node || !node.accessible || node.visited) return;
-      if (s.isEndlessMode || s._finished) return;
+      if (s._finished) return;
       // Continue re-enters an unfinished node through onNodeClick; that is not a new pick.
       if (s.currentNode && s.currentNode.id === node.id) return;
       try { if (_nodeClickBusy) return; } catch (e) {} // eslint-disable-line no-undef
@@ -220,9 +235,16 @@
       call('saveRun');
       const data = call('runSlotGet', key);
       if (!data) return;
+      // Battle Tower and Challenge runs keep their map position in a second save slot.
+      let endless = null;
+      if (s.isEndlessMode) {
+        call('saveEndlessState');
+        endless = call('runSlotGet', ENDLESS_KEY) || null;
+        if (!endless) return;
+      }
       let u = readUndo().filter((x) => x.runSeed === s.runSeed);
-      if (u.length && u[u.length - 1].data === data) return; // double click
-      u.push({ key, data, runSeed: s.runSeed, map: s.currentMap, type: node.type, at: Date.now() });
+      if (u.length && u[u.length - 1].data === data && u[u.length - 1].endless === endless) return; // double click
+      u.push({ key, data, endless, runSeed: s.runSeed, map: s.currentMap, type: node.type, at: Date.now() });
       if (u.length > UNDO_MAX) u = u.slice(-UNDO_MAX);
       writeUndo(u);
     }
@@ -246,8 +268,11 @@
       u.pop();
       writeUndo(u);
       call('runSlotSet', top.key, top.data);
+      if (top.endless) call('runSlotSet', ENDLESS_KEY, top.endless);
       // Put it back again after the reload too, in case the game saves on exit.
-      try { localStorage.setItem(AUTO_KEY, JSON.stringify({ key: top.key, data: top.data })); } catch (e) {}
+      try {
+        localStorage.setItem(AUTO_KEY, JSON.stringify({ key: top.key, data: top.data, endless: top.endless || null }));
+      } catch (e) {}
       location.reload();
     }
 
@@ -258,10 +283,11 @@
       localStorage.removeItem(AUTO_KEY);
       if (!pending || !pending.key || !pending.data) return;
       call('runSlotSet', pending.key, pending.data);
+      if (pending.endless) call('runSlotSet', ENDLESS_KEY, pending.endless);
       call('applyContinueButtons');
       const t0 = Date.now();
       const tryContinue = () => {
-        const b = ['btn-continue-run', 'btn-continue-challenge']
+        const b = ['btn-continue-run', 'btn-continue-challenge', 'btn-continue-endless']
           .map((id) => document.getElementById(id)).find(isShown);
         if (b) { b.click(); return; }
         if (Date.now() - t0 < 6000) setTimeout(tryContinue, 200);
@@ -302,12 +328,30 @@
     let previewBroken = false;
     let zombies = 0; // dry runs that timed out and may still be running
 
+    // Tower/Challenge runs keep their map position in the top-level `endlessState`.
+    const endlessOf = (s) => {
+      if (!s || !s.isEndlessMode) return null;
+      try { return endlessState || null; } catch (e) { return null; } // eslint-disable-line no-undef
+    };
+    // Put `obj` back to the JSON it had in `beforeJson`, key by key.
+    function restoreObject(obj, beforeJson) {
+      if (JSON.stringify(obj) === beforeJson) return;
+      const old = JSON.parse(beforeJson);
+      for (const k of new Set([...Object.keys(old), ...Object.keys(obj)])) {
+        if (JSON.stringify(old[k]) !== JSON.stringify(obj[k])) {
+          if (k in old) obj[k] = old[k]; else delete obj[k];
+        }
+      }
+    }
+
     async function dryRun(node) {
       const fnName = PREVIEW_FNS[node.type];
       const s = run();
       if (!fnName || !s) return null;
       const seed = call('getRngSeed');
       const before = JSON.stringify(s);
+      const es = endlessOf(s);
+      const esBefore = es && JSON.stringify(es);
       const saved = {};
       const STUBS = ['runBattleScreen', 'showScreen', 'showMapScreen', 'advanceFromNode', 'showGameOver'];
       let result = null;
@@ -328,16 +372,10 @@
         if (typeof seed === 'number') call('seedRng', seed);
       }
       if (outcome === 'timeout') { zombies++; previewBroken = true; }
-      // Undo anything the dry run changed in the run state.
-      const now = JSON.stringify(s);
-      if (now !== before) {
-        const old = JSON.parse(before);
-        for (const k of new Set([...Object.keys(old), ...Object.keys(s)])) {
-          if (JSON.stringify(old[k]) !== JSON.stringify(s[k])) {
-            if (k in old) s[k] = old[k]; else delete s[k];
-          }
-        }
-      }
+      // Undo anything the dry run changed in the run state (and in a Tower or
+      // Challenge run's map-progress state).
+      restoreObject(s, before);
+      if (es) restoreObject(es, esBefore);
       if (!Array.isArray(result)) return null;
       return result.map((m) => ({
         name: speciesName(m), level: m.level, sprite: spriteOf(m), shiny: !!m.isShiny,
@@ -394,7 +432,7 @@
     async function updatePreviews() {
       document.querySelectorAll('#map-screen .pkqol-prev').forEach((e) => e.remove());
       const s = run();
-      if (!on('preview') || previewBroken || !singlePlayer() || !s || !s.map || s.isEndlessMode) return;
+      if (!on('preview') || previewBroken || !singlePlayer() || !s || !s.map) return;
       if (previewBusy) return; // a later render will pick it up
       const nodes = Object.values(s.map.nodes || {})
         .filter((n) => n.accessible && !n.visited && PREVIEW_FNS[n.type]);
@@ -402,7 +440,10 @@
       previewBusy = new Promise((r) => { release = r; });
       try {
         for (const n of nodes) {
-          const key = call('getRngSeed') + '|' + s.currentMap + '|' + n.id;
+          // Tower/Challenge maps all share currentMap 0: tell them apart by region and map.
+          const es = endlessOf(s);
+          const where = es ? 'e' + es.regionNumber + '.' + es.mapIndexInRegion : s.currentMap;
+          const key = call('getRngSeed') + '|' + where + '|' + n.id;
           if (!previewCache.has(key)) previewCache.set(key, await dryRun(n));
           drawPreview(n.id, previewCache.get(key));
         }
@@ -443,7 +484,7 @@
           const s = run();
           const trainer = rest[2] || null;
           const wanted = !isBoss && on('prepAll') && (trainer || on('prepAllWild')) &&
-            inRealClick > 0 && singlePlayer() && s && !s.isEndlessMode && !s.inEliteFourGauntlet &&
+            inRealClick > 0 && singlePlayer() && s && !s.inEliteFourGauntlet &&
             Array.isArray(enemies) && enemies.length && typeof window.showElitePrepScreen === 'function';
           if (!wanted) return orig(enemies, isBoss, ...rest);
           return (async () => {
